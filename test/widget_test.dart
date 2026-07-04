@@ -30,5 +30,7 @@ void main() {
     await tester.tap(find.byKey(const Key('nav-profile')));
     await tester.pumpAndSettle();
     expect(tester.widget<IndexedStack>(find.byType(IndexedStack)).index, 2);
+    expect(find.text('Frank Rivera'), findsOneWidget);
+    expect(find.text('Account details'), findsOneWidget);
   });
 }

@@ -8,6 +8,11 @@ class MockWallet {
   static const coinsAvoided = 142;
   static const rewardsEarned = 1.15;
 
+  static const userName = 'Frank Rivera';
+  static const userEmail = 'frank66213@gmail.com';
+  static const userInitials = 'FR';
+  static const memberSince = 'June 2026';
+
   static final transactions = [
     WalletTransaction(
       id: 't1',
