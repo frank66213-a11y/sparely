@@ -16,6 +16,15 @@ abstract class WalletRepository {
     required int cashPaidCents,
     String? merchant,
   });
+  Future<TapToken> createTapToken();
+}
+
+/// Short-lived identity token minted by the createTapToken function.
+class TapToken {
+  const TapToken({required this.token, required this.expiresInSeconds});
+
+  final String token;
+  final int expiresInSeconds;
 }
 
 class CheckoutResult {
@@ -81,6 +90,18 @@ class FirestoreWalletRepository implements WalletRepository {
       balanceCents: (data['balanceCents'] ?? 0) as int,
       changeCents: (data['changeCents'] ?? 0) as int,
       rewardCents: (data['rewardCents'] ?? 0) as int,
+    );
+  }
+
+  @override
+  Future<TapToken> createTapToken() async {
+    final callable =
+        FirebaseFunctions.instance.httpsCallable('createTapToken');
+    final response = await callable.call<Map<String, dynamic>>();
+    final data = response.data;
+    return TapToken(
+      token: (data['token'] ?? '') as String,
+      expiresInSeconds: (data['expiresInSeconds'] ?? 0) as int,
     );
   }
 }

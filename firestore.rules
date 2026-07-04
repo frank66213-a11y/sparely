@@ -14,5 +14,11 @@ service cloud.firestore {
         && request.auth.uid == resource.data.customerId;
       allow write: if false;
     }
+
+    // Tap identity tokens live entirely server-side: minted by
+    // createTapToken, redeemed by the POS flow. No client access.
+    match /tapTokens/{token} {
+      allow read, write: if false;
+    }
   }
 }

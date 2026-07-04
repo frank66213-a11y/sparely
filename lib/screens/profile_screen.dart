@@ -6,6 +6,7 @@ import '../data/mock_wallet.dart';
 import '../data/wallet_repository.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
+import 'tap_to_pay_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
@@ -32,10 +33,15 @@ class ProfileScreen extends StatelessWidget {
             title: 'Account details',
             subtitle: 'Name, email, phone',
           ),
-          const _MenuTile(
-            icon: Icons.qr_code_rounded,
-            title: 'My checkout QR',
-            subtitle: 'Coming in Phase 5',
+          _MenuTile(
+            icon: Icons.contactless_rounded,
+            title: 'Tap to Pay',
+            subtitle: 'Identify yourself at the register',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => TapToPayScreen(repository: repository),
+              ),
+            ),
           ),
           const _MenuTile(
             icon: Icons.notifications_none_rounded,
@@ -291,11 +297,13 @@ class _MenuTile extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.subtitle,
+    this.onTap,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -336,7 +344,7 @@ class _MenuTile extends StatelessWidget {
             Icons.chevron_right_rounded,
             color: AppColors.textSecondary,
           ),
-          onTap: () {},
+          onTap: onTap ?? () {},
         ),
       ),
     );

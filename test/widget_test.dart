@@ -7,6 +7,7 @@ import 'package:sparely/data/wallet_repository.dart';
 import 'package:sparely/models/wallet_account.dart';
 import 'package:sparely/models/wallet_transaction.dart';
 import 'package:sparely/screens/auth_screen.dart';
+import 'package:sparely/services/hce_channel.dart';
 import 'package:sparely/theme/app_theme.dart';
 
 class FakeWalletRepository implements WalletRepository {
@@ -34,6 +35,10 @@ class FakeWalletRepository implements WalletRepository {
     return const CheckoutResult(
         balanceCents: 500, changeCents: 27, rewardCents: 5);
   }
+
+  @override
+  Future<TapToken> createTapToken() async =>
+      const TapToken(token: 'AB2CD3', expiresInSeconds: 120);
 }
 
 Widget _wrap(Widget child) =>
@@ -90,6 +95,34 @@ void main() {
 
     expect(repo.checkoutCalls, 1);
     expect(find.textContaining('bonus'), findsOneWidget);
+  });
+
+  testWidgets('tap to pay screen shows the fallback code', (tester) async {
+    // Unmocked platform channels hang forever in tests; answer the
+    // HCE channel like a device without NFC.
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      HceChannel.channel,
+      (call) async => call.method == 'isNfcAvailable' ? false : null,
+    );
+
+    await tester.pumpWidget(_wrap(AppShell(repository: FakeWalletRepository())));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('tap-to-pay')));
+    // Route transition + the async token fetch, without pumpAndSettle
+    // (the countdown timer never settles).
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+
+    // No NFC in the test harness, so the code-only path renders.
+    expect(find.text('NFC is unavailable on this device'), findsOneWidget);
+    expect(find.text('A B 2 C D 3'), findsOneWidget);
+    expect(find.textContaining('Refreshes in'), findsOneWidget);
+
+    // Leave the screen so the countdown timer is disposed.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('auth screen validates empty and malformed input',

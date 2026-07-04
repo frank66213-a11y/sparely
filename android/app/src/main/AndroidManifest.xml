@@ -1,4 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.NFC" />
+    <!-- NFC is optional: phones without it fall back to the typeable
+         tap code, and the app must stay installable on them. -->
+    <uses-feature
+        android:name="android.hardware.nfc.hce"
+        android:required="false" />
     <application
         android:label="sparely"
         android:name="${applicationName}"
@@ -25,6 +31,19 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Answers NFC readers with the current tap token while the
+             Tap to Pay screen is open. -->
+        <service
+            android:name=".SparelyHceService"
+            android:exported="true"
+            android:permission="android.permission.BIND_NFC_SERVICE">
+            <intent-filter>
+                <action android:name="android.nfc.cardemulation.action.HOST_APDU_SERVICE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.nfc.cardemulation.host_apdu_service"
+                android:resource="@xml/apduservice" />
+        </service>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

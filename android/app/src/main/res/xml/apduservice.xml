@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Registers Sparely as an NFC host-card-emulation app. The AID is
+     F0 ("proprietary") followed by ASCII "SPARELY"; Phase 6's reader
+     selects exactly this AID to fetch the tap token. -->
+<host-apdu-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/tap_service_desc"
+    android:requireDeviceUnlock="false">
+    <aid-group
+        android:category="other"
+        android:description="@string/tap_service_desc">
+        <aid-filter android:name="F053504152454C59" />
+    </aid-group>
+</host-apdu-service>

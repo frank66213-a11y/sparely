@@ -5,6 +5,7 @@ import '../models/wallet_account.dart';
 import '../models/wallet_transaction.dart';
 import '../widgets/transaction_tile.dart';
 import '../theme/app_theme.dart';
+import 'tap_to_pay_screen.dart';
 
 String dollars(int cents) => '\$${(cents / 100).toStringAsFixed(2)}';
 
@@ -35,6 +36,27 @@ class WalletScreen extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             children: [
               _BalanceCard(balanceCents: account.balanceCents),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                key: const Key('tap-to-pay'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => TapToPayScreen(repository: repository),
+                  ),
+                ),
+                icon: const Icon(Icons.contactless_rounded),
+                label: const Text(
+                  'Tap to Pay',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.primaryBlue,
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
               const SizedBox(height: 16),
               Row(
                 children: [

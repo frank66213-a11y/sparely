@@ -1,5 +1,6 @@
+import {randomInt} from "crypto";
 import {initializeApp} from "firebase-admin/app";
-import {FieldValue, getFirestore} from "firebase-admin/firestore";
+import {FieldValue, getFirestore, Timestamp} from "firebase-admin/firestore";
 import * as functionsV1 from "firebase-functions/v1";
 import {HttpsError, onCall} from "firebase-functions/v2/https";
 
@@ -22,6 +23,56 @@ function coinCount(cents: number): number {
   }
   return coins;
 }
+
+/** Seconds a tap token stays valid after minting. */
+const TAP_TOKEN_TTL_SECONDS = 120;
+
+/**
+ * Unambiguous alphabet for tap tokens (no 0/O, 1/I/L) so the
+ * fallback code is easy for a cashier to type.
+ */
+const TOKEN_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+
+function randomToken(length: number): string {
+  let out = "";
+  for (let i = 0; i < length; i++) {
+    out += TOKEN_ALPHABET[randomInt(TOKEN_ALPHABET.length)];
+  }
+  return out;
+}
+
+/**
+ * Mints a short-lived identity token for a checkout tap. The
+ * customer's phone broadcasts it over NFC (or shows it as a typeable
+ * code); the retailer's register redeems it in Phase 6 to credit the
+ * right wallet. The register never learns the customer's uid from the
+ * client side, and a sniffed token dies in two minutes.
+ */
+export const createTapToken = onCall(async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) {
+    throw new HttpsError("unauthenticated", "Sign in to use the wallet.");
+  }
+
+  // Retry on the (unlikely) collision with a live token.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const token = randomToken(6);
+    const ref = db.collection("tapTokens").doc(token);
+    try {
+      await ref.create({
+        customerId: uid,
+        createdAt: FieldValue.serverTimestamp(),
+        expiresAt: Timestamp.fromMillis(
+          Date.now() + TAP_TOKEN_TTL_SECONDS * 1000,
+        ),
+      });
+      return {token, expiresInSeconds: TAP_TOKEN_TTL_SECONDS};
+    } catch {
+      // Document already exists; try another token.
+    }
+  }
+  throw new HttpsError("internal", "Could not allocate a tap token.");
+});
 
 /** Creates the wallet document the moment an account is created. */
 export const onUserCreated = functionsV1.auth.user().onCreate(async (user) => {
