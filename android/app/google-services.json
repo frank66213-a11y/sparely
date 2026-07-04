@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "951800392588",
+    "project_id": "sparely-app-2630",
+    "storage_bucket": "sparely-app-2630.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:951800392588:android:228f9076929c07cb2a04a9",
+        "android_client_info": {
+          "package_name": "com.sparely.sparely"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBqLC1LLV5LpKox0M2vb8CNEDqpTjQEVr8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

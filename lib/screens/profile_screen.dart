@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../data/mock_wallet.dart';
+import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 
 class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({super.key, this.service = const AuthService()});
+
+  final AuthService service;
 
   @override
   Widget build(BuildContext context) {
@@ -13,7 +16,7 @@ class ProfileScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          _ProfileHeader(),
+          _ProfileHeader(email: _email),
           const SizedBox(height: 24),
           const _SectionLabel('Account'),
           const _MenuTile(
@@ -43,13 +46,53 @@ class ProfileScreen extends StatelessWidget {
             title: 'About Sparely',
             subtitle: 'Version 0.1.0 (prototype)',
           ),
+          const SizedBox(height: 8),
+          _SignOutButton(service: service),
         ],
+      ),
+    );
+  }
+
+  /// Real account email once signed in; mock fallback when Firebase
+  /// isn't initialized (widget tests).
+  String get _email {
+    try {
+      return service.currentUser?.email ?? MockWallet.userEmail;
+    } catch (_) {
+      return MockWallet.userEmail;
+    }
+  }
+}
+
+class _SignOutButton extends StatelessWidget {
+  const _SignOutButton({required this.service});
+
+  final AuthService service;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton.icon(
+      key: const Key('sign-out'),
+      onPressed: () => service.signOut(),
+      icon: const Icon(Icons.logout_rounded, size: 18),
+      label: const Text('Sign out'),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: const Color(0xFFB91C1C),
+        side: const BorderSide(color: Color(0xFFFECACA)),
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(999),
+        ),
       ),
     );
   }
 }
 
 class _ProfileHeader extends StatelessWidget {
+  const _ProfileHeader({required this.email});
+
+  final String email;
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -97,7 +140,7 @@ class _ProfileHeader extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  MockWallet.userEmail,
+                  email,
                   style: const TextStyle(
                     fontSize: 13,
                     color: AppColors.textSecondary,
