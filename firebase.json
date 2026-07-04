@@ -1,1 +1,36 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"sparely-app-2630","appId":"1:951800392588:android:228f9076929c07cb2a04a9","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"sparely-app-2630","configurations":{"android":"1:951800392588:android:228f9076929c07cb2a04a9"}}}}}}
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "sparely-app-2630",
+          "appId": "1:951800392588:android:228f9076929c07cb2a04a9",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "sparely-app-2630",
+          "configurations": {
+            "android": "1:951800392588:android:228f9076929c07cb2a04a9"
+          }
+        }
+      }
+    }
+  },
+  "functions": {
+    "source": "functions",
+    "predeploy": []
+  },
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "emulators": {
+    "auth": {"port": 9099},
+    "functions": {"port": 5001},
+    "firestore": {"port": 8080},
+    "ui": {"enabled": true, "port": 4000},
+    "singleProjectMode": true
+  }
+}

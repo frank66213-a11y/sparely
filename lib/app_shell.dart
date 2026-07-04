@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 
+import 'data/wallet_repository.dart';
 import 'screens/activity_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/wallet_screen.dart';
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key});
+  const AppShell({super.key, this.repository});
+
+  /// Injectable for widget tests; defaults to the Firestore-backed
+  /// repository in the real app.
+  final WalletRepository? repository;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -13,17 +18,19 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int _selectedIndex = 0;
-
-  static const _screens = [
-    WalletScreen(),
-    ActivityScreen(),
-    ProfileScreen(),
-  ];
+  late final WalletRepository _repository =
+      widget.repository ?? FirestoreWalletRepository();
 
   @override
   Widget build(BuildContext context) {
+    final screens = [
+      WalletScreen(repository: _repository),
+      ActivityScreen(repository: _repository),
+      ProfileScreen(repository: _repository),
+    ];
+
     return Scaffold(
-      body: IndexedStack(index: _selectedIndex, children: _screens),
+      body: IndexedStack(index: _selectedIndex, children: screens),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) => setState(() => _selectedIndex = index),

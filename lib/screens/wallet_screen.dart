@@ -1,55 +1,125 @@
 import 'package:flutter/material.dart';
 
-import '../data/mock_wallet.dart';
+import '../data/wallet_repository.dart';
+import '../models/wallet_account.dart';
+import '../models/wallet_transaction.dart';
 import '../widgets/transaction_tile.dart';
 import '../theme/app_theme.dart';
 
+String dollars(int cents) => '\$${(cents / 100).toStringAsFixed(2)}';
+
 class WalletScreen extends StatelessWidget {
-  const WalletScreen({super.key});
+  const WalletScreen({super.key, required this.repository});
+
+  final WalletRepository repository;
 
   @override
   Widget build(BuildContext context) {
-    final recent = MockWallet.transactions.take(4).toList();
-
     return Scaffold(
       appBar: AppBar(title: const Text('Wallet')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          _BalanceCard(),
-          const SizedBox(height: 16),
-          Row(
-            children: const [
-              Expanded(
-                child: _StatCard(
-                  icon: Icons.savings_outlined,
-                  label: 'Coins avoided',
-                  value: '${MockWallet.coinsAvoided}',
-                  color: AppColors.primaryBlue,
+      body: StreamBuilder<WalletAccount?>(
+        stream: repository.watchAccount(),
+        builder: (context, accountSnap) {
+          if (accountSnap.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final account = accountSnap.data ??
+              const WalletAccount(
+                email: '',
+                balanceCents: 0,
+                rewardsCents: 0,
+                coinsAvoided: 0,
+              );
+
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              _BalanceCard(balanceCents: account.balanceCents),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: _StatCard(
+                      icon: Icons.savings_outlined,
+                      label: 'Coins avoided',
+                      value: '${account.coinsAvoided}',
+                      color: AppColors.primaryBlue,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _StatCard(
+                      icon: Icons.card_giftcard_rounded,
+                      label: 'Rewards earned',
+                      value: dollars(account.rewardsCents),
+                      color: AppColors.accentEmerald,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              const Text(
+                'Recent activity',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
                 ),
               ),
-              SizedBox(width: 12),
-              Expanded(
-                child: _StatCard(
-                  icon: Icons.card_giftcard_rounded,
-                  label: 'Rewards earned',
-                  value: '\$${MockWallet.rewardsEarned}',
-                  color: AppColors.accentEmerald,
-                ),
+              const SizedBox(height: 12),
+              StreamBuilder<List<WalletTransaction>>(
+                stream: repository.watchTransactions(),
+                builder: (context, txSnap) {
+                  final transactions = txSnap.data ?? const [];
+                  if (transactions.isEmpty) {
+                    return const _EmptyActivity();
+                  }
+                  return Column(
+                    children: [
+                      for (final t in transactions.take(4))
+                        TransactionTile(transaction: t),
+                    ],
+                  );
+                },
               ),
             ],
-          ),
-          const SizedBox(height: 24),
-          const Text(
-            'Recent activity',
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _EmptyActivity extends StatelessWidget {
+  const _EmptyActivity();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: const Column(
+        children: [
+          Icon(Icons.receipt_long_outlined,
+              color: AppColors.textSecondary, size: 32),
+          SizedBox(height: 8),
+          Text(
+            'No transactions yet',
             style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
               color: AppColors.textPrimary,
             ),
           ),
-          const SizedBox(height: 12),
-          ...recent.map((t) => TransactionTile(transaction: t)),
+          SizedBox(height: 4),
+          Text(
+            'Digital change from checkouts will appear here.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          ),
         ],
       ),
     );
@@ -57,6 +127,10 @@ class WalletScreen extends StatelessWidget {
 }
 
 class _BalanceCard extends StatelessWidget {
+  const _BalanceCard({required this.balanceCents});
+
+  final int balanceCents;
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -91,7 +165,7 @@ class _BalanceCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            '\$${MockWallet.balance.toStringAsFixed(2)}',
+            dollars(balanceCents),
             style: const TextStyle(
               color: Colors.white,
               fontSize: 40,

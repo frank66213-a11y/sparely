@@ -19,6 +19,8 @@ class TransactionTile extends StatelessWidget {
     final t = transaction.timestamp;
     final date = '${_months[t.month - 1]} ${t.day}';
     final sign = received ? '+' : '-';
+    final amount = (transaction.amountCents / 100).toStringAsFixed(2);
+    final reward = (transaction.rewardCents / 100).toStringAsFixed(2);
     final amountColor =
         received ? AppColors.accentEmerald : AppColors.textPrimary;
 
@@ -77,16 +79,16 @@ class TransactionTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                '$sign\$${transaction.amount.toStringAsFixed(2)}',
+                '$sign\$$amount',
                 style: TextStyle(
                   fontWeight: FontWeight.w700,
                   color: amountColor,
                 ),
               ),
-              if (transaction.reward > 0) ...[
+              if (transaction.rewardCents > 0) ...[
                 const SizedBox(height: 2),
                 Text(
-                  '+\$${transaction.reward.toStringAsFixed(2)} bonus',
+                  '+\$$reward bonus',
                   style: const TextStyle(
                     fontSize: 11,
                     color: AppColors.accentEmerald,

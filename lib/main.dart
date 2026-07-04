@@ -1,15 +1,31 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'auth_gate.dart';
 import 'firebase_options.dart';
 import 'theme/app_theme.dart';
 
+/// Debug builds run entirely against the local Firebase Emulator
+/// Suite (`firebase emulators:start` on the dev machine). 10.0.2.2 is
+/// how the Android emulator reaches the host PC. Release builds talk
+/// to the real sparely-app-2630 project.
+const _useEmulators = kDebugMode;
+const _emulatorHost = '10.0.2.2';
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+  if (_useEmulators) {
+    await FirebaseAuth.instance.useAuthEmulator(_emulatorHost, 9099);
+    FirebaseFirestore.instance.useFirestoreEmulator(_emulatorHost, 8080);
+    FirebaseFunctions.instance.useFunctionsEmulator(_emulatorHost, 5001);
+  }
   runApp(const SparelyApp());
 }
 
