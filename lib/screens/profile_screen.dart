@@ -1,12 +1,10 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 
 import '../data/mock_wallet.dart';
 import '../data/wallet_repository.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
-import 'reader_test_screen.dart';
+import 'register_screen.dart';
 import 'tap_to_pay_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -50,16 +48,18 @@ class ProfileScreen extends StatelessWidget {
             subtitle: 'Change alerts, rewards',
           ),
           const SizedBox(height: 16),
-          const _SectionLabel('Developer'),
+          const _SectionLabel('Retailer'),
           _MenuTile(
-            icon: Icons.nfc_rounded,
-            title: 'Register (test)',
-            subtitle: 'Read a nearby phone\'s tap token (hardware test)',
+            key: const Key('open-register'),
+            icon: Icons.point_of_sale_rounded,
+            title: 'Open register',
+            subtitle: 'Run a sale and send change to a customer',
             onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const ReaderTestScreen()),
+              MaterialPageRoute(
+                builder: (_) => RegisterScreen(repository: repository),
+              ),
             ),
           ),
-          _SimulateCheckoutTile(repository: repository),
           const SizedBox(height: 16),
           const _SectionLabel('Support'),
           const _MenuTile(
@@ -87,112 +87,6 @@ class ProfileScreen extends StatelessWidget {
     } catch (_) {
       return MockWallet.userEmail;
     }
-  }
-}
-
-/// Dev-only stand-in for the Phase 6 POS: sends a random checkout's
-/// coin change to this wallet through the processCheckout function.
-class _SimulateCheckoutTile extends StatefulWidget {
-  const _SimulateCheckoutTile({required this.repository});
-
-  final WalletRepository repository;
-
-  @override
-  State<_SimulateCheckoutTile> createState() => _SimulateCheckoutTileState();
-}
-
-class _SimulateCheckoutTileState extends State<_SimulateCheckoutTile> {
-  bool _busy = false;
-
-  static const _merchants = [
-    'Corner Market',
-    'Daily Grind Coffee',
-    'Sunrise Bakery',
-    'GreenLeaf Grocers',
-  ];
-
-  Future<void> _run() async {
-    setState(() => _busy = true);
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final rng = Random();
-      // A purchase like $7.34, paid with whole-dollar cash above it.
-      final purchase = 100 + rng.nextInt(1400);
-      final cash = ((purchase / 100).ceil() + rng.nextInt(2)) * 100;
-      final merchant = _merchants[rng.nextInt(_merchants.length)];
-
-      final result = await widget.repository.processCheckout(
-        purchaseCents: purchase,
-        cashPaidCents: cash == purchase ? purchase + 100 : cash,
-        merchant: merchant,
-      );
-      messenger.showSnackBar(SnackBar(
-        backgroundColor: AppColors.accentEmerald,
-        content: Text(
-          '+\$${(result.changeCents / 100).toStringAsFixed(2)} change '
-          '+\$${(result.rewardCents / 100).toStringAsFixed(2)} bonus '
-          'from $merchant',
-        ),
-      ));
-    } catch (e) {
-      messenger.showSnackBar(SnackBar(
-        backgroundColor: const Color(0xFFB91C1C),
-        content: Text('Checkout failed: $e'),
-      ));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Material(
-        color: AppColors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: AppColors.border),
-        ),
-        child: ListTile(
-          key: const Key('simulate-checkout'),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          leading: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: AppColors.accentEmerald.withValues(alpha: 0.12),
-              shape: BoxShape.circle,
-            ),
-            child: _busy
-                ? const Padding(
-                    padding: EdgeInsets.all(10),
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.point_of_sale_rounded,
-                    size: 20, color: AppColors.accentEmerald),
-          ),
-          title: const Text(
-            'Simulate checkout',
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          subtitle: const Text(
-            'Send random coin change to this wallet (dev)',
-            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-          ),
-          trailing: const Icon(
-            Icons.play_arrow_rounded,
-            color: AppColors.accentEmerald,
-          ),
-          onTap: _busy ? null : _run,
-        ),
-      ),
-    );
   }
 }
 
@@ -303,6 +197,7 @@ class _SectionLabel extends StatelessWidget {
 
 class _MenuTile extends StatelessWidget {
   const _MenuTile({
+    super.key,
     required this.icon,
     required this.title,
     required this.subtitle,

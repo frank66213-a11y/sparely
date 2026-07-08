@@ -86,24 +86,36 @@ export const onUserCreated = functionsV1.auth.user().onCreate(async (user) => {
 });
 
 /**
- * The single entry point for balance mutations.
+ * The single entry point for balance mutations — called by the
+ * REGISTER, not the customer.
  *
- * Simulates the POS side of a checkout: given the purchase total and
- * cash tendered, the coin portion of the change (plus the retailer
- * bonus) is credited to the caller's wallet inside a Firestore
- * transaction, and a ledger entry is written. Phase 6's POS flow will
- * call this same function on behalf of a scanned customer.
+ * The cashier enters the purchase and cash tendered; the customer
+ * consents by tapping their phone (or giving their code), which hands
+ * the register a short-lived tap token. This function redeems that
+ * token: it resolves who tapped, burns the token (single use), and
+ * credits the FULL change plus the retailer bonus to that customer
+ * inside one Firestore transaction, appending a ledger entry.
+ *
+ * Registers are ordinary signed-in users for the MVP; retailer
+ * accounts/roles arrive in Phase 7.
  */
 export const processCheckout = onCall(async (request) => {
-  const uid = request.auth?.uid;
-  if (!uid) {
-    throw new HttpsError("unauthenticated", "Sign in to use the wallet.");
+  const registerUid = request.auth?.uid;
+  if (!registerUid) {
+    throw new HttpsError("unauthenticated", "Sign in to run a register.");
   }
 
+  const tapToken = String(request.data?.tapToken ?? "").trim().toUpperCase();
   const purchaseCents = Math.round(Number(request.data?.purchaseCents));
   const cashPaidCents = Math.round(Number(request.data?.cashPaidCents));
-  const merchant = String(request.data?.merchant ?? "Sparely Test Register");
+  const merchant = String(request.data?.merchant ?? "Sparely Store");
 
+  if (!/^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/.test(tapToken)) {
+    throw new HttpsError(
+      "invalid-argument",
+      "That doesn't look like a valid tap code.",
+    );
+  }
   if (!Number.isFinite(purchaseCents) || !Number.isFinite(cashPaidCents)) {
     throw new HttpsError("invalid-argument", "Amounts must be numbers.");
   }
@@ -114,51 +126,75 @@ export const processCheckout = onCall(async (request) => {
     );
   }
 
-  // Only the coin portion of the change goes digital; whole dollars
-  // are handed back as bills at the register.
-  const digitalChangeCents = (cashPaidCents - purchaseCents) % 100;
-  if (digitalChangeCents === 0) {
+  // Full change goes digital — the customer chose Sparely instead of
+  // cash back (product decision 2026-07-04; formerly coins only).
+  const changeCents = cashPaidCents - purchaseCents;
+  if (changeCents === 0) {
     throw new HttpsError(
       "failed-precondition",
-      "No coin change due on this purchase.",
+      "No change due on this purchase.",
     );
   }
 
   const rewardCents = BONUS_CENTS;
-  const coinsAvoided = coinCount(digitalChangeCents);
-  const userRef = db.collection("users").doc(uid);
+  // The "coins avoided" stat still counts physical coins: only the
+  // sub-dollar part of the change would have been coins.
+  const coinsAvoided = coinCount(changeCents % 100);
+  const tokenRef = db.collection("tapTokens").doc(tapToken);
   const txRef = db.collection("transactions").doc();
 
-  const newBalanceCents = await db.runTransaction(async (txn) => {
-    const snap = await txn.get(userRef);
-    if (!snap.exists) {
-      throw new HttpsError("not-found", "Wallet not found for this account.");
+  const result = await db.runTransaction(async (txn) => {
+    const tokenSnap = await txn.get(tokenRef);
+    if (!tokenSnap.exists) {
+      throw new HttpsError(
+        "not-found",
+        "Tap code not recognized — ask the customer to tap again.",
+      );
     }
-    const balance =
-      (snap.data()?.balanceCents ?? 0) + digitalChangeCents + rewardCents;
+    const tokenData = tokenSnap.data() as {
+      customerId: string;
+      expiresAt: Timestamp;
+    };
+    if (tokenData.expiresAt.toMillis() < Date.now()) {
+      throw new HttpsError(
+        "deadline-exceeded",
+        "Tap code expired — ask the customer to tap again.",
+      );
+    }
 
+    const userRef = db.collection("users").doc(tokenData.customerId);
+    const userSnap = await txn.get(userRef);
+    if (!userSnap.exists) {
+      throw new HttpsError("not-found", "Wallet not found for this customer.");
+    }
+
+    const balance =
+      (userSnap.data()?.balanceCents ?? 0) + changeCents + rewardCents;
+
+    txn.delete(tokenRef); // Single use: a replayed token must fail.
     txn.update(userRef, {
       balanceCents: balance,
       rewardsCents: FieldValue.increment(rewardCents),
       coinsAvoided: FieldValue.increment(coinsAvoided),
     });
     txn.set(txRef, {
-      customerId: uid,
+      customerId: tokenData.customerId,
+      retailerId: registerUid,
       merchant,
       purchaseCents,
       cashPaidCents,
-      changeCents: digitalChangeCents,
+      changeCents,
       rewardCents,
       walletAppliedCents: 0,
       createdAt: FieldValue.serverTimestamp(),
     });
-    return balance;
+    return {balance, customerEmail: userSnap.data()?.email ?? null};
   });
 
   return {
-    balanceCents: newBalanceCents,
-    changeCents: digitalChangeCents,
+    changeCents,
     rewardCents,
     coinsAvoided,
+    customerEmail: result.customerEmail,
   };
 });

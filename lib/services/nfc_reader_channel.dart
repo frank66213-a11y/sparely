@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Puts this device into NFC reader mode to read another phone's tap
@@ -8,7 +9,9 @@ import 'package:flutter/services.dart';
 class NfcReaderChannel {
   NfcReaderChannel();
 
-  static const _channel = MethodChannel('sparely/nfc_reader');
+  @visibleForTesting
+  static const channel = MethodChannel('sparely/nfc_reader');
+  static const _channel = channel;
 
   final _tokenController = StreamController<String>.broadcast();
 

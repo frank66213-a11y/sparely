@@ -7,11 +7,14 @@ import '../models/wallet_transaction.dart';
 
 /// Read-only streams of wallet state plus the checkout call.
 /// The app never writes balances itself — processCheckout (a Cloud
-/// Function) is the only mutation path.
+/// Function) is the only mutation path, and it is invoked by the
+/// REGISTER with the customer's tap token, never by customers on
+/// their own behalf.
 abstract class WalletRepository {
   Stream<WalletAccount?> watchAccount();
   Stream<List<WalletTransaction>> watchTransactions();
   Future<CheckoutResult> processCheckout({
+    required String tapToken,
     required int purchaseCents,
     required int cashPaidCents,
     String? merchant,
@@ -27,16 +30,29 @@ class TapToken {
   final int expiresInSeconds;
 }
 
+/// A checkout rejected by the server (expired code, bad amounts…),
+/// carrying the human-readable reason for the cashier.
+class CheckoutFailure implements Exception {
+  const CheckoutFailure(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 class CheckoutResult {
   const CheckoutResult({
-    required this.balanceCents,
     required this.changeCents,
     required this.rewardCents,
+    this.customerEmail,
   });
 
-  final int balanceCents;
   final int changeCents;
   final int rewardCents;
+
+  /// Whose wallet was credited (for the register's confirmation).
+  final String? customerEmail;
 }
 
 class FirestoreWalletRepository implements WalletRepository {
@@ -74,22 +90,29 @@ class FirestoreWalletRepository implements WalletRepository {
 
   @override
   Future<CheckoutResult> processCheckout({
+    required String tapToken,
     required int purchaseCents,
     required int cashPaidCents,
     String? merchant,
   }) async {
     final callable =
         FirebaseFunctions.instance.httpsCallable('processCheckout');
-    final response = await callable.call<Map<String, dynamic>>({
-      'purchaseCents': purchaseCents,
-      'cashPaidCents': cashPaidCents,
-      'merchant': ?merchant,
-    });
+    final HttpsCallableResult<Map<String, dynamic>> response;
+    try {
+      response = await callable.call<Map<String, dynamic>>({
+        'tapToken': tapToken,
+        'purchaseCents': purchaseCents,
+        'cashPaidCents': cashPaidCents,
+        'merchant': ?merchant,
+      });
+    } on FirebaseFunctionsException catch (e) {
+      throw CheckoutFailure(e.message ?? 'Checkout failed. Try again.');
+    }
     final data = response.data;
     return CheckoutResult(
-      balanceCents: (data['balanceCents'] ?? 0) as int,
       changeCents: (data['changeCents'] ?? 0) as int,
       rewardCents: (data['rewardCents'] ?? 0) as int,
+      customerEmail: data['customerEmail'] as String?,
     );
   }
 

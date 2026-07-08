@@ -7,11 +7,16 @@ import 'package:sparely/data/wallet_repository.dart';
 import 'package:sparely/models/wallet_account.dart';
 import 'package:sparely/models/wallet_transaction.dart';
 import 'package:sparely/screens/auth_screen.dart';
+import 'package:sparely/screens/register_screen.dart';
 import 'package:sparely/services/hce_channel.dart';
+import 'package:sparely/services/nfc_reader_channel.dart';
 import 'package:sparely/theme/app_theme.dart';
 
 class FakeWalletRepository implements WalletRepository {
   int checkoutCalls = 0;
+  String? lastTapToken;
+  int? lastPurchaseCents;
+  int? lastCashPaidCents;
 
   @override
   Stream<WalletAccount?> watchAccount() => Stream.value(const WalletAccount(
@@ -27,13 +32,20 @@ class FakeWalletRepository implements WalletRepository {
 
   @override
   Future<CheckoutResult> processCheckout({
+    required String tapToken,
     required int purchaseCents,
     required int cashPaidCents,
     String? merchant,
   }) async {
     checkoutCalls++;
-    return const CheckoutResult(
-        balanceCents: 500, changeCents: 27, rewardCents: 5);
+    lastTapToken = tapToken;
+    lastPurchaseCents = purchaseCents;
+    lastCashPaidCents = cashPaidCents;
+    return CheckoutResult(
+      changeCents: cashPaidCents - purchaseCents,
+      rewardCents: 5,
+      customerEmail: MockWallet.userEmail,
+    );
   }
 
   @override
@@ -77,24 +89,60 @@ void main() {
     expect(find.text('Account details'), findsOneWidget);
   });
 
-  testWidgets('simulate checkout tile calls the repository', (tester) async {
-    final repo = FakeWalletRepository();
-    await tester.pumpWidget(_wrap(AppShell(repository: repo)));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byKey(const Key('nav-profile')));
-    await tester.pumpAndSettle();
-
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('simulate-checkout')),
-      200,
-      scrollable: find.byType(Scrollable).last,
+  testWidgets('register flow: amounts, consent ask, code redeem, receipt',
+      (tester) async {
+    // Answer the NFC reader channel like a device without NFC so the
+    // typed-code path renders (unmocked channels hang in tests).
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      NfcReaderChannel.channel,
+      (call) async => call.method == 'isNfcAvailable' ? false : null,
     );
-    await tester.tap(find.byKey(const Key('simulate-checkout')));
+
+    final repo = FakeWalletRepository();
+    await tester.pumpWidget(_wrap(RegisterScreen(repository: repo)));
+    await tester.pumpAndSettle();
+
+    // $15 purchase paid with $20 -> $5.00 change owed.
+    await tester.enterText(find.byKey(const Key('pos-purchase')), '15');
+    await tester.enterText(find.byKey(const Key('pos-cash')), '20.00');
+    await tester.tap(find.byKey(const Key('pos-continue')));
+    await tester.pumpAndSettle();
+
+    // Consent stage: shows the ask, waits for tap/code (no NFC in
+    // tests, so the typed-code path renders).
+    expect(find.text('Save \$5.00 to Sparely?'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('pos-code')), 'AB2CD3');
+    await tester.tap(find.byKey(const Key('pos-redeem')));
     await tester.pumpAndSettle();
 
     expect(repo.checkoutCalls, 1);
-    expect(find.textContaining('bonus'), findsOneWidget);
+    expect(repo.lastTapToken, 'AB2CD3');
+    expect(repo.lastPurchaseCents, 1500);
+    expect(repo.lastCashPaidCents, 2000);
+    expect(find.byKey(const Key('pos-success')), findsOneWidget);
+    expect(find.text('\$5.00 sent to Sparely'), findsOneWidget);
+  });
+
+  testWidgets('register flow rejects invalid amounts', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      NfcReaderChannel.channel,
+      (call) async => call.method == 'isNfcAvailable' ? false : null,
+    );
+    await tester.pumpWidget(
+        _wrap(RegisterScreen(repository: FakeWalletRepository())));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('pos-purchase')), '10');
+    await tester.enterText(find.byKey(const Key('pos-cash')), '5');
+    await tester.tap(find.byKey(const Key('pos-continue')));
+    await tester.pumpAndSettle();
+    expect(find.text('Cash paid must cover the purchase.'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('pos-cash')), '10');
+    await tester.tap(find.byKey(const Key('pos-continue')));
+    await tester.pumpAndSettle();
+    expect(find.text('Exact payment — no change to save.'), findsOneWidget);
   });
 
   testWidgets('tap to pay screen shows the fallback code', (tester) async {

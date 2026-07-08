@@ -3,11 +3,10 @@ import 'package:flutter/material.dart';
 import '../data/wallet_repository.dart';
 import '../models/wallet_account.dart';
 import '../models/wallet_transaction.dart';
+import '../utils/money.dart';
 import '../widgets/transaction_tile.dart';
 import '../theme/app_theme.dart';
 import 'tap_to_pay_screen.dart';
-
-String dollars(int cents) => '\$${(cents / 100).toStringAsFixed(2)}';
 
 class WalletScreen extends StatelessWidget {
   const WalletScreen({super.key, required this.repository});
