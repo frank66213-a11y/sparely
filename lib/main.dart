@@ -10,11 +10,14 @@ import 'firebase_options.dart';
 import 'theme/app_theme.dart';
 
 /// Debug builds run entirely against the local Firebase Emulator
-/// Suite (`firebase emulators:start` on the dev machine). 10.0.2.2 is
-/// how the Android emulator reaches the host PC. Release builds talk
-/// to the real sparely-app-2630 project.
+/// Suite (`firebase emulators:start` on the dev machine). Firebase's
+/// Android plugins auto-rewrite the literal strings "127.0.0.1" and
+/// "localhost" to "10.0.2.2" (the AVD-only host alias), which breaks
+/// physical devices even behind `adb reverse` — so physical testing
+/// must use the dev machine's real LAN IP instead. Release builds
+/// talk to the real sparely-app-2630 project.
 const _useEmulators = kDebugMode;
-const _emulatorHost = '10.0.2.2';
+const _emulatorHost = '192.168.1.207';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

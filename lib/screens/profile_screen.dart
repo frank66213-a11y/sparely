@@ -6,6 +6,7 @@ import '../data/mock_wallet.dart';
 import '../data/wallet_repository.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
+import 'reader_test_screen.dart';
 import 'tap_to_pay_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -50,6 +51,14 @@ class ProfileScreen extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           const _SectionLabel('Developer'),
+          _MenuTile(
+            icon: Icons.nfc_rounded,
+            title: 'Register (test)',
+            subtitle: 'Read a nearby phone\'s tap token (hardware test)',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const ReaderTestScreen()),
+            ),
+          ),
           _SimulateCheckoutTile(repository: repository),
           const SizedBox(height: 16),
           const _SectionLabel('Support'),
