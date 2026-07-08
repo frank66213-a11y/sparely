@@ -1,6 +1,8 @@
 enum TransactionType { changeReceived, balanceApplied }
 
-/// One ledger entry (transactions/{id} in Firestore).
+/// One ledger entry (transactions/{id} in Firestore). Read by the
+/// customer's activity feed and, since Phase 7, the retailer
+/// dashboard (which also uses purchaseCents/customerId).
 class WalletTransaction {
   const WalletTransaction({
     required this.id,
@@ -9,6 +11,8 @@ class WalletTransaction {
     required this.amountCents,
     required this.rewardCents,
     required this.timestamp,
+    this.purchaseCents = 0,
+    this.customerId = '',
   });
 
   final String id;
@@ -22,6 +26,12 @@ class WalletTransaction {
   final int rewardCents;
 
   final DateTime timestamp;
+
+  /// The sale total this change came from (dashboard detail).
+  final int purchaseCents;
+
+  /// Whose wallet was credited (dashboard's distinct-customer count).
+  final String customerId;
 
   factory WalletTransaction.fromMap(String id, Map<String, dynamic> data) {
     final appliedCents = (data['walletAppliedCents'] ?? 0) as int;
@@ -37,6 +47,8 @@ class WalletTransaction {
       // Server timestamps arrive as Firestore Timestamps; they expose
       // toDate(). Falls back to now for just-written local echoes.
       timestamp: _toDate(data['createdAt']),
+      purchaseCents: (data['purchaseCents'] ?? 0) as int,
+      customerId: (data['customerId'] ?? '') as String,
     );
   }
 

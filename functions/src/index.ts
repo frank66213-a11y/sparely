@@ -7,11 +7,11 @@ import {HttpsError, onCall} from "firebase-functions/v2/https";
 initializeApp();
 const db = getFirestore();
 
-/**
- * Retailer-funded bonus per digital-change transaction, in cents.
- * Becomes a per-retailer setting in Phase 7.
- */
-const BONUS_CENTS = 5;
+/** Default retailer-funded bonus per transaction, in cents. */
+const DEFAULT_BONUS_CENTS = 5;
+
+/** Cap on the configurable per-transaction bonus. */
+const MAX_BONUS_CENTS = 100;
 
 /** Coins a customer would have received for `cents` of coin change. */
 function coinCount(cents: number): number {
@@ -74,6 +74,57 @@ export const createTapToken = onCall(async (request) => {
   throw new HttpsError("internal", "Could not allocate a tap token.");
 });
 
+/**
+ * Self-service store setup (MVP; vetting/approval is future work).
+ * Having a retailer profile is what authorizes running a register.
+ */
+export const createRetailer = onCall(async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) {
+    throw new HttpsError("unauthenticated", "Sign in to set up a store.");
+  }
+  const name = String(request.data?.storeName ?? "").trim();
+  if (name.length < 2 || name.length > 40) {
+    throw new HttpsError(
+      "invalid-argument",
+      "Store names are 2-40 characters.",
+    );
+  }
+  try {
+    await db.collection("retailers").doc(uid).create({
+      name,
+      bonusCents: DEFAULT_BONUS_CENTS,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+  } catch {
+    throw new HttpsError("already-exists", "This account already has a store.");
+  }
+  return {name, bonusCents: DEFAULT_BONUS_CENTS};
+});
+
+/** Updates the store's digital-change bonus (0 disables it). */
+export const updateRetailerSettings = onCall(async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) {
+    throw new HttpsError("unauthenticated", "Sign in to manage your store.");
+  }
+  const bonusCents = Math.round(Number(request.data?.bonusCents));
+  if (!Number.isFinite(bonusCents) || bonusCents < 0 ||
+      bonusCents > MAX_BONUS_CENTS) {
+    throw new HttpsError(
+      "invalid-argument",
+      `Bonus must be between 0 and ${MAX_BONUS_CENTS} cents.`,
+    );
+  }
+  const ref = db.collection("retailers").doc(uid);
+  const snap = await ref.get();
+  if (!snap.exists) {
+    throw new HttpsError("not-found", "Set up your store first.");
+  }
+  await ref.update({bonusCents});
+  return {bonusCents};
+});
+
 /** Creates the wallet document the moment an account is created. */
 export const onUserCreated = functionsV1.auth.user().onCreate(async (user) => {
   await db.collection("users").doc(user.uid).set({
@@ -108,7 +159,6 @@ export const processCheckout = onCall(async (request) => {
   const tapToken = String(request.data?.tapToken ?? "").trim().toUpperCase();
   const purchaseCents = Math.round(Number(request.data?.purchaseCents));
   const cashPaidCents = Math.round(Number(request.data?.cashPaidCents));
-  const merchant = String(request.data?.merchant ?? "Sparely Store");
 
   if (!/^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/.test(tapToken)) {
     throw new HttpsError(
@@ -136,14 +186,27 @@ export const processCheckout = onCall(async (request) => {
     );
   }
 
-  const rewardCents = BONUS_CENTS;
   // The "coins avoided" stat still counts physical coins: only the
   // sub-dollar part of the change would have been coins.
   const coinsAvoided = coinCount(changeCents % 100);
   const tokenRef = db.collection("tapTokens").doc(tapToken);
+  const retailerRef = db.collection("retailers").doc(registerUid);
   const txRef = db.collection("transactions").doc();
 
   const result = await db.runTransaction(async (txn) => {
+    const retailerSnap = await txn.get(retailerRef);
+    if (!retailerSnap.exists) {
+      throw new HttpsError(
+        "permission-denied",
+        "Set up your store before running a register.",
+      );
+    }
+    const merchant = String(retailerSnap.data()?.name ?? "Sparely Store");
+    const rewardCents = Math.min(
+      Math.max((retailerSnap.data()?.bonusCents ?? DEFAULT_BONUS_CENTS), 0),
+      MAX_BONUS_CENTS,
+    );
+
     const tokenSnap = await txn.get(tokenRef);
     if (!tokenSnap.exists) {
       throw new HttpsError(
@@ -159,6 +222,12 @@ export const processCheckout = onCall(async (request) => {
       throw new HttpsError(
         "deadline-exceeded",
         "Tap code expired — ask the customer to tap again.",
+      );
+    }
+    if (tokenData.customerId === registerUid) {
+      throw new HttpsError(
+        "failed-precondition",
+        "You can't send change to your own wallet.",
       );
     }
 
@@ -188,12 +257,16 @@ export const processCheckout = onCall(async (request) => {
       walletAppliedCents: 0,
       createdAt: FieldValue.serverTimestamp(),
     });
-    return {balance, customerEmail: userSnap.data()?.email ?? null};
+    return {
+      balance,
+      rewardCents,
+      customerEmail: userSnap.data()?.email ?? null,
+    };
   });
 
   return {
     changeCents,
-    rewardCents,
+    rewardCents: result.rewardCents,
     coinsAvoided,
     customerEmail: result.customerEmail,
   };

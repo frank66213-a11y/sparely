@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../data/mock_wallet.dart';
 import '../data/wallet_repository.dart';
+import '../models/retailer_profile.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
+import 'dashboard_screen.dart';
 import 'register_screen.dart';
 import 'tap_to_pay_screen.dart';
 
@@ -49,17 +51,7 @@ class ProfileScreen extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           const _SectionLabel('Retailer'),
-          _MenuTile(
-            key: const Key('open-register'),
-            icon: Icons.point_of_sale_rounded,
-            title: 'Open register',
-            subtitle: 'Run a sale and send change to a customer',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => RegisterScreen(repository: repository),
-              ),
-            ),
-          ),
+          _RetailerSection(repository: repository),
           const SizedBox(height: 16),
           const _SectionLabel('Support'),
           const _MenuTile(
@@ -87,6 +79,108 @@ class ProfileScreen extends StatelessWidget {
     } catch (_) {
       return MockWallet.userEmail;
     }
+  }
+}
+
+/// "Set up my store" until a retailer profile exists, then the
+/// register and dashboard entries for that store.
+class _RetailerSection extends StatelessWidget {
+  const _RetailerSection({required this.repository});
+
+  final WalletRepository repository;
+
+  Future<void> _setUpStore(BuildContext context) async {
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Set up your store'),
+        content: TextField(
+          key: const Key('store-name-field'),
+          controller: controller,
+          autofocus: true,
+          maxLength: 40,
+          decoration: const InputDecoration(
+            labelText: 'Store name',
+            hintText: 'e.g. Corner Market',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('store-create'),
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
+            child: const Text('Create'),
+          ),
+        ],
+      ),
+    );
+    if (name == null || name.isEmpty || !context.mounted) return;
+    try {
+      await repository.createRetailer(name);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          backgroundColor: AppColors.accentEmerald,
+          content: Text('$name is ready to take Sparely payments'),
+        ));
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          backgroundColor: const Color(0xFFB91C1C),
+          content: Text('$e'),
+        ));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<RetailerProfile?>(
+      stream: repository.watchRetailerProfile(),
+      builder: (context, snapshot) {
+        final profile = snapshot.data;
+        if (profile == null) {
+          return _MenuTile(
+            key: const Key('setup-store'),
+            icon: Icons.storefront_rounded,
+            title: 'Set up my store',
+            subtitle: 'Take Sparely payments at your register',
+            onTap: () => _setUpStore(context),
+          );
+        }
+        return Column(
+          children: [
+            _MenuTile(
+              key: const Key('open-register'),
+              icon: Icons.point_of_sale_rounded,
+              title: 'Open register',
+              subtitle: profile.name,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => RegisterScreen(repository: repository),
+                ),
+              ),
+            ),
+            _MenuTile(
+              key: const Key('open-dashboard'),
+              icon: Icons.insights_rounded,
+              title: 'Store dashboard',
+              subtitle: 'Sales, rewards, and settings',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => DashboardScreen(repository: repository),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
   }
 }
 

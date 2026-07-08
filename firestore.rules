@@ -8,10 +8,19 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Ledger entries: customers may read their own, never write.
+    // Retailer profiles: owners may read their own store; created and
+    // updated only via Cloud Functions.
+    match /retailers/{retailerId} {
+      allow read: if request.auth != null && request.auth.uid == retailerId;
+      allow write: if false;
+    }
+
+    // Ledger entries: readable by the customer who received the change
+    // and the retailer who issued it; never writable from clients.
     match /transactions/{transactionId} {
       allow read: if request.auth != null
-        && request.auth.uid == resource.data.customerId;
+        && (request.auth.uid == resource.data.customerId
+          || request.auth.uid == resource.data.retailerId);
       allow write: if false;
     }
 

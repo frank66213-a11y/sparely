@@ -4,19 +4,26 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sparely/app_shell.dart';
 import 'package:sparely/data/mock_wallet.dart';
 import 'package:sparely/data/wallet_repository.dart';
+import 'package:sparely/models/retailer_profile.dart';
 import 'package:sparely/models/wallet_account.dart';
 import 'package:sparely/models/wallet_transaction.dart';
 import 'package:sparely/screens/auth_screen.dart';
+import 'package:sparely/screens/dashboard_screen.dart';
 import 'package:sparely/screens/register_screen.dart';
 import 'package:sparely/services/hce_channel.dart';
 import 'package:sparely/services/nfc_reader_channel.dart';
 import 'package:sparely/theme/app_theme.dart';
 
 class FakeWalletRepository implements WalletRepository {
+  FakeWalletRepository({this.retailer});
+
+  RetailerProfile? retailer;
   int checkoutCalls = 0;
   String? lastTapToken;
   int? lastPurchaseCents;
   int? lastCashPaidCents;
+  String? createdStoreName;
+  int? savedBonusCents;
 
   @override
   Stream<WalletAccount?> watchAccount() => Stream.value(const WalletAccount(
@@ -35,7 +42,6 @@ class FakeWalletRepository implements WalletRepository {
     required String tapToken,
     required int purchaseCents,
     required int cashPaidCents,
-    String? merchant,
   }) async {
     checkoutCalls++;
     lastTapToken = tapToken;
@@ -51,6 +57,24 @@ class FakeWalletRepository implements WalletRepository {
   @override
   Future<TapToken> createTapToken() async =>
       const TapToken(token: 'AB2CD3', expiresInSeconds: 120);
+
+  @override
+  Stream<RetailerProfile?> watchRetailerProfile() => Stream.value(retailer);
+
+  @override
+  Stream<List<WalletTransaction>> watchSales() =>
+      Stream.value(MockWallet.transactions);
+
+  @override
+  Future<void> createRetailer(String storeName) async {
+    createdStoreName = storeName;
+    retailer = RetailerProfile(name: storeName, bonusCents: 5);
+  }
+
+  @override
+  Future<void> updateBonus(int bonusCents) async {
+    savedBonusCents = bonusCents;
+  }
 }
 
 Widget _wrap(Widget child) =>
@@ -171,6 +195,58 @@ void main() {
     // Leave the screen so the countdown timer is disposed.
     await tester.pageBack();
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('profile offers store setup, then register and dashboard',
+      (tester) async {
+    final repo = FakeWalletRepository();
+    await tester.pumpWidget(_wrap(AppShell(repository: repo)));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('nav-profile')));
+    await tester.pumpAndSettle();
+
+    // No store yet: setup tile shows.
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('setup-store')),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.byKey(const Key('setup-store')));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+        find.byKey(const Key('store-name-field')), 'Corner Market');
+    await tester.tap(find.byKey(const Key('store-create')));
+    await tester.pumpAndSettle();
+
+    expect(repo.createdStoreName, 'Corner Market');
+  });
+
+  testWidgets('dashboard shows KPIs from sales and saves bonus',
+      (tester) async {
+    final repo = FakeWalletRepository(
+        retailer: const RetailerProfile(name: 'Corner Market', bonusCents: 5));
+    await tester.pumpWidget(_wrap(DashboardScreen(repository: repo)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Corner Market'), findsOneWidget);
+    expect(find.text('Change issued'), findsOneWidget);
+    expect(find.text('Transactions'), findsOneWidget);
+    // 7 mock transactions in the fixture.
+    expect(find.text('7'), findsWidgets);
+
+    // Scroll the bonus card into view, move the slider, save.
+    await tester.ensureVisible(find.byKey(const Key('bonus-slider')));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byKey(const Key('bonus-slider')),
+        const Offset(300, 0));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('bonus-save')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('bonus-save')));
+    await tester.pumpAndSettle();
+    expect(repo.savedBonusCents, isNotNull);
   });
 
   testWidgets('auth screen validates empty and malformed input',
